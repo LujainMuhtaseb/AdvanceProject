@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # HotelHub
 
 Advanced Software Engineering - Final Project, An-Najah National University.
@@ -27,3 +28,6 @@ Requires Java 17+ and Maven. Run from the project root (so `rooms.txt` and `hote
 Every class is a `public static` nested class. Use them from other files with, e.g.:
 
     import com.hotelhub.rooms.Rooms.*;
+=======
+# AdvanceProject
+>>>>>>> d00201d15f43d88805e3d3d1e9564b205cad3e82
