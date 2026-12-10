@@ -1,9 +1,5 @@
 package com.hotelhub.common;
 
-/**
- * Owner: whole team. Shared types that every part uses.
- * Use them with:  import com.hotelhub.common.Common.*;
- */
 public final class Common {
     private Common() { }
 
@@ -11,7 +7,7 @@ public final class Common {
 
     /** OBSERVER: every listener implements this. Booking only knows this interface. */
     public interface BookingEventListener {
-        // TODO: void onEvent(BookingEventType type, Booking booking);
+       void onEvent(BookingEventType type, com.hotelhub.booking.Bookings.Booking booking);
     }
 
     public enum BookingEventType {
