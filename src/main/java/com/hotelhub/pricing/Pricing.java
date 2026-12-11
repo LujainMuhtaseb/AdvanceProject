@@ -14,19 +14,15 @@ public final class Pricing {
         private Money(BigDecimal amount) {
             this.amount = amount.setScale(2, RoundingMode.HALF_UP);
         }
-
         public static Money of(BigDecimal amount) {
             return new Money(Objects.requireNonNull(amount, "amount"));
         }
-
         public static Money of(String amount) {
             return new Money(new BigDecimal(amount));
         }
-
         public static Money of(long amount) {
             return new Money(BigDecimal.valueOf(amount));
         }
-
         public BigDecimal amount() { return amount; }
         public Money plus(Money other) { return new Money(amount.add(other.amount)); }
         public Money minus(Money other) { return new Money(amount.subtract(other.amount)); }
@@ -36,15 +32,12 @@ public final class Pricing {
         public boolean isGreaterThan(Money other) { return compareTo(other) > 0; }
 
         @Override public int compareTo(Money other) { return amount.compareTo(other.amount); }
-
         @Override public boolean equals(Object o) {
             if (this == o) return true;
             if (o == null || getClass() != o.getClass()) return false;
             return amount.compareTo(((Money) o).amount) == 0;
         }
-
         @Override public int hashCode() { return amount.stripTrailingZeros().hashCode(); }
-
         @Override public String toString() { return amount.toPlainString(); }
     }
 
@@ -66,10 +59,8 @@ public final class Pricing {
     public static class BasePriceCalculator implements PriceCalculator {
         private final Money roomCharges;
         public BasePriceCalculator(Money roomCharges) { this.roomCharges = roomCharges; }
-
         @Override public Money subtotal() { return roomCharges; }
     }
-
 
     public abstract static class PriceCalculatorDecorator implements PriceCalculator {
         protected final PriceCalculator inner;
@@ -93,14 +84,12 @@ public final class Pricing {
     public static class AirportPickupDecorator extends PriceCalculatorDecorator {
         private static final Money FEE = Money.of(20);
         public AirportPickupDecorator(PriceCalculator inner) { super(inner); }
-
         @Override public Money subtotal() { return inner.subtotal().plus(FEE); }
     }
 
     public static class LateCheckoutDecorator extends PriceCalculatorDecorator {
         private static final Money FEE = Money.of(25);
         public LateCheckoutDecorator(PriceCalculator inner) { super(inner); }
-
         @Override public Money subtotal() { return inner.subtotal().plus(FEE); }
     }
 
@@ -113,7 +102,6 @@ public final class Pricing {
         private static final BigDecimal SUMMER = new BigDecimal("1.20");
         private static final BigDecimal LONG_STAY = new BigDecimal("0.90");
         private static final int LONG_STAY_NIGHTS = 7;
-
         @Override
         public BigDecimal adjust(BigDecimal amount, PriceRequest r) {
             BigDecimal result = amount;
@@ -126,16 +114,13 @@ public final class Pricing {
             }
             return result.multiply(r.membershipFactor());
         }
-
         @Override public String name() { return "Standard"; }
     }
 
     public static class RamadanOfferPolicy implements PricingPolicy {
         private static final BigDecimal OFFER = new BigDecimal("0.85");
-
         @Override
         public BigDecimal adjust(BigDecimal amount, PriceRequest r) { return amount.multiply(OFFER); }
-
         @Override public String name() { return "Ramadan Offer"; }
     }
 
@@ -148,7 +133,6 @@ public final class Pricing {
 
         public void setPolicy(PricingPolicy policy) { this.activePolicy = Objects.requireNonNull(policy); }
         public PricingPolicy activePolicy() { return activePolicy; }
-
         public Money calculateTotal(PriceRequest request) {
             BigDecimal amount = buildCalculator(request).subtotal().amount();
             amount = activePolicy.adjust(amount, request);
@@ -171,7 +155,6 @@ public final class Pricing {
 
     public static class StandardRefundPolicy implements RefundPolicy {
         private static final BigDecimal HALF = new BigDecimal("0.50");
-
         @Override
         public Money refundFor(Money paid, LocalDate checkIn, LocalDate today) {
             long days = ChronoUnit.DAYS.between(today, checkIn);

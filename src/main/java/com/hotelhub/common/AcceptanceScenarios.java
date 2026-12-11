@@ -1,5 +1,4 @@
 package com.hotelhub.common;
-
 import com.hotelhub.booking.Bookings.*;
 import com.hotelhub.booking.BookingLifecycle.*;
 import com.hotelhub.common.Common.*;
@@ -9,15 +8,9 @@ import com.hotelhub.pricing.Pricing.*;
 import com.hotelhub.pricing.Payments.*;
 import com.thirdparty.GlobalPayGateway;
 import com.thirdparty.PayFastClient;
-
-
 import java.time.*;
 import java.util.*;
 
-/**
- * Runs the acceptance scenarios from Appendix A for all three team members.
- * Each check prints the expected and actual result.
- */
 public class AcceptanceScenarios {
     private int passed;
     private int failed;
@@ -160,7 +153,6 @@ public class AcceptanceScenarios {
         hk.markCleaned(r5);
         check("L6", r5.getStatus() == RoomStatus.AVAILABLE && !hk.hasTask(r5) && hk.listTasks().stream().anyMatch(t -> t.getRoom() == r5 && t.isCompleted()), true, "");
 
-        // U3: refunded cancellation cannot be undone.
         Fixture u3f = fixture(LocalDate.of(2027, 3, 1));
         Room u3room = new SingleRoom("U3", RoomStatus.AVAILABLE);
         u3f.rooms.save(u3room);
@@ -212,7 +204,7 @@ public class AcceptanceScenarios {
         refundScenario("R2", "2027-03-06", false, "87.00");
         refundScenario("R3", "2027-03-09", false, "0.00");
         refundScenario("R4", "2027-06-30", true, "1702.56");
-        // R5 is a pending, unpaid booking: cancellation must not attempt a refund.
+    
         Fixture r5f = fixture(LocalDate.of(2027, 3, 1));
         Room r5room = new SingleRoom("R5", RoomStatus.AVAILABLE);
         r5f.rooms.save(r5room);
