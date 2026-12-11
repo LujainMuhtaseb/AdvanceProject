@@ -174,7 +174,9 @@ public final class Payments {
             Money refunds = Money.ZERO;
             for (Booking b : bookings) {
                 if (!YearMonth.from(b.dateRange().checkIn()).equals(month)) continue;
-                if (COUNTED.contains(b.status())) totals = totals.plus(b.total());
+                if (COUNTED.contains(b.status())) {
+                    totals = totals.plus(b.total());
+                }
                 refunds = refunds.plus(b.payment().map(Payment::refunded).orElse(Money.ZERO));
             }
             return totals.minus(refunds);
