@@ -92,4 +92,5 @@ src/main/java/
 ## Git workflow
 
 - Each member works on her own branch and merges into `main` through a pull request reviewed by another member.
-- `v1.0` – final submission.
+- `v1.0` – before the change request.
+- `v1.1` – after the change request.

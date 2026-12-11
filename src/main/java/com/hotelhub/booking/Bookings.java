@@ -13,6 +13,7 @@ import com.hotelhub.rooms.Rooms.Room;
 import com.hotelhub.rooms.Rooms.RoomRepository;
 import com.hotelhub.rooms.Rooms.RoomStatus;
 
+import com.hotelhub.pricing.Pricing;
 import com.hotelhub.pricing.Pricing.Money;
 import com.hotelhub.pricing.Pricing.PricingService;
 import com.hotelhub.pricing.Payments.Payment;
@@ -187,17 +188,17 @@ public final class Bookings {
 
     public enum MembershipLevel {
 
-        REGULAR(1.00),
-        SILVER(0.95),
-        GOLD(0.90);
+        REGULAR("1.00"),
+        SILVER("0.95"),
+        GOLD("0.90");
 
-        private final double discountFactor;
+        private final java.math.BigDecimal discountFactor;
 
-        MembershipLevel(double discountFactor) {
-            this.discountFactor = discountFactor;
+        MembershipLevel(String discountFactor) {
+            this.discountFactor = new java.math.BigDecimal(discountFactor);
         }
 
-        public double discountFactor() {
+        public java.math.BigDecimal discountFactor() {
             return discountFactor;
         }
     }
@@ -281,11 +282,16 @@ public final class Bookings {
 
         void pay(Booking booking);
 
+        default void validatePayment() { throw new InvalidStateTransitionException("Only pending bookings can be paid"); }
+        default boolean blocksAvailability() { return true; }
+
         void checkIn(Booking booking);
 
         void checkOut(Booking booking);
 
         void cancel(Booking booking);
+
+        default void cancel(Booking booking, PaymentService payments) { cancel(booking); }
 
         void markNoShow(Booking booking);
 
@@ -597,6 +603,7 @@ public final class Bookings {
     // =====================================================
 
     public static class PendingState implements BookingState {
+        @Override public void validatePayment() { }
 
         @Override
         public void pay(Booking booking) {
@@ -653,6 +660,16 @@ public final class Bookings {
         @Override
         public void cancel(Booking booking) {
             booking.finishCancellation();
+        }
+
+        @Override
+        public void cancel(Booking booking, PaymentService payments) {
+            Payment payment = booking.payment().orElseThrow(() ->
+                    new InvalidStateTransitionException("Confirmed booking has no payment"));
+            Money refunded = payments.refund(payment, booking.guest().membershipLevel(),
+                    booking.dateRange().checkIn());
+            if (refunded.isPositive()) booking.markRefundPaid();
+            cancel(booking);
         }
 
         @Override
@@ -745,6 +762,7 @@ public final class Bookings {
     // =====================================================
 
     public static class CancelledState implements BookingState {
+        @Override public boolean blocksAvailability() { return false; }
 
         @Override
         public void pay(Booking booking) {
@@ -899,14 +917,22 @@ public final class Bookings {
                 );
             }
 
-            Money total = pricingService.calculateTotal(
-                    room,
-                    (int) dateRange.nights(),
+            int nights = Math.toIntExact(dateRange.nights());
+            java.math.BigDecimal roomCharges = room.nightlyRate()
+                    .add(room.nightlyServices())
+                    .multiply(java.math.BigDecimal.valueOf(nights))
+                    .add(room.oncePerBookingCharge());
+
+            Pricing.PriceRequest request = new Pricing.PriceRequest(
+                    Money.of(roomCharges),
+                    nights,
+                    dateRange.checkIn(),
+                    guest.membershipLevel().discountFactor(),
                     extraBed,
                     airportPickup,
-                    lateCheckout,
-                    guest.membershipLevel().discountFactor()
+                    lateCheckout
             );
+            Money total = pricingService.calculateTotal(request);
 
             return new Booking(
                     guest,
@@ -1115,8 +1141,7 @@ public final class Bookings {
                 );
             }
 
-            if (room.getStatus() == RoomStatus.MAINTENANCE ||
-                    room.getStatus() == RoomStatus.DIRTY) {
+            if (room.getStatus() == RoomStatus.MAINTENANCE) {
 
                 throw new RoomNotAvailableException(
                         "Room is not available for booking"
@@ -1129,8 +1154,7 @@ public final class Bookings {
                 if (existing.dateRange().overlaps(
                         booking.dateRange())) {
 
-                    if (existing.status() != BookingStatus.CANCELLED &&
-                            existing.status() != BookingStatus.NO_SHOW) {
+                    if (existing.state.blocksAvailability()) {
 
                         throw new RoomNotAvailableException(
                                 "Room already has an overlapping booking"
@@ -1172,17 +1196,10 @@ public final class Bookings {
 
             Booking booking = findBooking(bookingId);
 
-            if (booking.status() != BookingStatus.PENDING) {
-                throw new InvalidStateTransitionException(
-                        "Only pending bookings can be paid"
-                );
-            }
+            booking.state.validatePayment();
 
-            // PaymentService communicates with the active gateway.
-            // It is expected to assign the Payment to the booking.
-
-            paymentService.pay(booking);
-
+            Payment payment = paymentService.pay(booking.total(), booking.id());
+            booking.setPayment(payment);
             booking.pay();
         }
 
@@ -1242,33 +1259,7 @@ public final class Bookings {
 
             Booking booking = findBooking(bookingId);
 
-            if (booking.status() == BookingStatus.PENDING) {
-
-                booking.cancel();
-                return;
-            }
-
-            if (booking.status() == BookingStatus.CONFIRMED) {
-
-                // Refund policy and amount are handled by PaymentService.
-                paymentService.refund(booking);
-
-                /*
-                 * This flag currently indicates that the refund
-                 * operation has been completed.
-                 *
-                 * It must be refined if PaymentService supports
-                 * zero-value refunds.
-                 */
-                booking.markRefundPaid();
-
-                booking.cancel();
-                return;
-            }
-
-            throw new InvalidStateTransitionException(
-                    "This booking cannot be cancelled"
-            );
+            booking.state.cancel(booking, paymentService);
         }
 
         // ---------------- NO SHOW ----------------
@@ -1304,3 +1295,4 @@ public final class Bookings {
         }
     }
 }
+ 

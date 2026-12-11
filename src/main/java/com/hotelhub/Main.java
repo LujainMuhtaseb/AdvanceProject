@@ -1,5 +1,17 @@
 package com.hotelhub;
 
+import com.hotelhub.booking.BookingLifecycle;
+import com.hotelhub.booking.Bookings;
+import com.hotelhub.booking.Bookings.MembershipLevel;
+import com.hotelhub.common.Common.BookingEventListener;
+import com.hotelhub.common.AcceptanceScenarios;
+import com.hotelhub.pricing.Payments;
+import com.hotelhub.pricing.Pricing;
+import com.hotelhub.rooms.Housekeeping;
+import com.hotelhub.rooms.Rooms;
+import com.thirdparty.GlobalPayGateway;
+import com.thirdparty.PayFastClient;
+
 import java.io.FileReader;
 import java.io.IOException;
 import java.time.Clock;
@@ -8,73 +20,125 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.Scanner;
 
-import com.hotelhub.booking.Bookings.MembershipLevel;
-import com.hotelhub.common.Common.BookingEventListener;
-import com.hotelhub.pricing.Payments.EmailNotificationListener;
-import com.hotelhub.pricing.Payments.GlobalPayAdapter;
-import com.hotelhub.pricing.Payments.ManagerMenu;
-import com.hotelhub.pricing.Payments.PayFastAdapter;
-import com.hotelhub.pricing.Payments.PaymentGateway;
-import com.hotelhub.pricing.Payments.PaymentService;
-import com.hotelhub.pricing.Payments.RevenueCalculator;
-import com.hotelhub.pricing.Payments.SmsNotificationListener;
-import com.hotelhub.pricing.Pricing.GoldRefundPolicy;
-import com.hotelhub.pricing.Pricing.PricingPolicy;
-import com.hotelhub.pricing.Pricing.PricingService;
-import com.hotelhub.pricing.Pricing.RamadanOfferPolicy;
-import com.hotelhub.pricing.Pricing.RefundPolicy;
-import com.hotelhub.pricing.Pricing.StandardPricingPolicy;
-import com.hotelhub.pricing.Pricing.StandardRefundPolicy;
-import com.thirdparty.GlobalPayGateway;
-import com.thirdparty.PayFastClient;
-
-/**
- * Composition root: the ONLY place that creates concrete objects
- * and passes them through constructors.
- */
 public class Main {
     public static void main(String[] args) throws IOException {
-
-        // ---- Shared ----
         Clock clock = Clock.systemDefaultZone();
         Scanner scanner = new Scanner(System.in);
 
-        // ---- Member 1: rooms & housekeeping ----
-        // (RoomRepository, factories, RoomLoader, HousekeepingService, ReportService ...)
+        // Rooms and repositories
+        Rooms.InMemoryRoomRepository roomRepository = new Rooms.InMemoryRoomRepository();
+        Map<String, Rooms.RoomFactory> factories = Map.of(
+                "SINGLE", new Rooms.SingleRoomFactory(),
+                "DOUBLE", new Rooms.DoubleRoomFactory(),
+                "SUITE", new Rooms.SuiteRoomFactory()
+        );
+        for (Rooms.Room room : Rooms.RoomLoader.loadRooms("rooms.txt", factories)) {
+            roomRepository.save(room);
+        }
+        Bookings.BookingRepository bookingRepository =
+                new Bookings.InMemoryBookingRepository();
 
-        // ---- Member 2: booking ----
-        // (BookingRepository, AuditLog, BookingService, CommandHistory ...)
-
-
-
-        
-
-        // ---- Member 3: pricing & payments ----
-        PricingPolicy standard = new StandardPricingPolicy();
-        PricingPolicy ramadan = new RamadanOfferPolicy();
-        PricingService pricingService = new PricingService(standard);
+        // Pricing and payment
+        Pricing.PricingPolicy standard = new Pricing.StandardPricingPolicy();
+        Pricing.PricingPolicy ramadan = new Pricing.RamadanOfferPolicy();
+        Pricing.PricingService pricingService = new Pricing.PricingService(standard);
 
         Properties config = new Properties();
-        config.load(new FileReader("hotelhub.properties"));
-        String provider = config.getProperty("payment.provider", "PAYFAST");
+        try (FileReader reader = new FileReader("hotelhub.properties")) {
+            config.load(reader);
+        }
+        String provider = config.getProperty("payment.provider", "PAYFAST").trim().toUpperCase();
 
-        Map<String, PaymentGateway> gateways = Map.of(
-                "PAYFAST", new PayFastAdapter(new PayFastClient(), "merchant-key"),
-                "GLOBALPAY", new GlobalPayAdapter(new GlobalPayGateway(), "api-token"));
+        Map<String, Payments.PaymentGateway> gateways = Map.of(
+                "PAYFAST", new Payments.PayFastAdapter(new PayFastClient(), "merchant-key"),
+                "GLOBALPAY", new Payments.GlobalPayAdapter(new GlobalPayGateway(), "api-token")
+        );
+        Map<MembershipLevel, Pricing.RefundPolicy> refundPolicies = Map.of(
+                MembershipLevel.REGULAR, new Pricing.StandardRefundPolicy(),
+                MembershipLevel.SILVER, new Pricing.StandardRefundPolicy(),
+                MembershipLevel.GOLD, new Pricing.GoldRefundPolicy()
+        );
+        Payments.PaymentService paymentService = new Payments.PaymentService(
+                gateways, provider, refundPolicies, clock
+        );
 
-        Map<MembershipLevel, RefundPolicy> refundPolicies = Map.of(
-                MembershipLevel.REGULAR, new StandardRefundPolicy(),
-                MembershipLevel.SILVER, new StandardRefundPolicy(),
-                MembershipLevel.GOLD, new GoldRefundPolicy());
+        // Services
+        Bookings.BookingService bookingService = new Bookings.BookingService(
+                bookingRepository, roomRepository, pricingService, paymentService, clock
+        );
+        Housekeeping.HousekeepingService housekeepingService =
+                new Housekeeping.HousekeepingService(clock);
+        Payments.RevenueCalculator revenueCalculator = new Payments.RevenueCalculator();
+        Housekeeping.ReportService reportService = new Housekeeping.ReportService(
+                roomRepository, bookingRepository, revenueCalculator
+        );
 
-        PaymentService paymentService = new PaymentService(gateways, provider, refundPolicies, clock);
-        RevenueCalculator revenueCalculator = new RevenueCalculator();   // بتاخده البنت الأولى بالـ ReportService
+        // Observer listeners
+        BookingLifecycle.AuditLog auditLog = new BookingLifecycle.AuditLog(clock);
+        List<BookingEventListener> listeners = List.of(
+                new Payments.EmailNotificationListener(),
+                new Payments.SmsNotificationListener(),
+                new Housekeeping.HousekeepingListener(housekeepingService),
+                new BookingLifecycle.AuditLogListener(auditLog)
+        );
+        for (BookingEventListener listener : listeners) {
+            bookingService.addListener(listener);
+        }
 
-        BookingEventListener email = new EmailNotificationListener();
-        BookingEventListener sms = new SmsNotificationListener();
+        // Manager and housekeeping menus
+        Payments.ManagerMenu managerMenu = new Payments.ManagerMenu(
+                scanner, pricingService, List.of(standard, ramadan),
+                paymentService, reportService
+        );
+        Housekeeping.HousekeepingMenu housekeepingMenu =
+                new Housekeeping.HousekeepingMenu(housekeepingService, scanner);
 
-        ManagerMenu managerMenu = new ManagerMenu(scanner, pricingService,
-                List.of(standard, ramadan), paymentService, reportService);
+        // Command pattern and receptionist menu
+        BookingLifecycle.CommandHistory commandHistory =
+                new BookingLifecycle.CommandHistory(auditLog);
+        BookingLifecycle.HousekeepingTaskPort housekeepingPort =
+                new BookingLifecycle.HousekeepingTaskPort() {
+                    @Override
+                    public void onCheckOut(Rooms.Room room, Bookings.Booking booking) {
+                        if (!housekeepingService.hasTask(room)) {
+                            housekeepingService.createTask(room);
+                        }
+                    }
 
+                    @Override
+                    public void onUndoCheckOut(Rooms.Room room, Bookings.Booking booking) {
+                        housekeepingService.removeTask(room);
+                    }
+                };
+
+        BookingLifecycle.ReceptionistMenu receptionistMenu =
+                new BookingLifecycle.ReceptionistMenu(
+                        bookingService, bookingRepository, roomRepository,
+                        commandHistory, housekeepingPort, listeners
+                );
+
+        BookingLifecycle.ExternalMenusPort externalMenus =
+                new BookingLifecycle.ExternalMenusPort() {
+                    @Override
+                    public void openHousekeepingMenu(Scanner input) {
+                        housekeepingMenu.show();
+                    }
+
+                    @Override
+                    public void openManagerMenu(Scanner input) {
+                        managerMenu.show();
+                    }
+
+                    @Override
+                    public void runAcceptanceScenarios() {
+                        new AcceptanceScenarios().runAll();
+                    }
+                };
+
+        BookingLifecycle.ConsoleMenu consoleMenu =
+                new BookingLifecycle.ConsoleMenu(receptionistMenu, externalMenus, auditLog);
+
+        System.out.println("HotelHub loaded " + roomRepository.findAll().size() + " rooms.");
+        consoleMenu.start(scanner);
     }
 }
