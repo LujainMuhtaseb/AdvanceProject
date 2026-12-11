@@ -1,5 +1,4 @@
 package com.hotelhub;
-
 import com.hotelhub.booking.BookingLifecycle;
 import com.hotelhub.booking.Bookings;
 import com.hotelhub.booking.Bookings.MembershipLevel;
@@ -11,7 +10,6 @@ import com.hotelhub.rooms.Housekeeping;
 import com.hotelhub.rooms.Rooms;
 import com.thirdparty.GlobalPayGateway;
 import com.thirdparty.PayFastClient;
-
 import java.io.FileReader;
 import java.io.IOException;
 import java.time.Clock;
@@ -42,13 +40,11 @@ public class Main {
         Pricing.PricingPolicy standard = new Pricing.StandardPricingPolicy();
         Pricing.PricingPolicy ramadan = new Pricing.RamadanOfferPolicy();
         Pricing.PricingService pricingService = new Pricing.PricingService(standard);
-
         Properties config = new Properties();
         try (FileReader reader = new FileReader("hotelhub.properties")) {
             config.load(reader);
         }
         String provider = config.getProperty("payment.provider", "PAYFAST").trim().toUpperCase();
-
         Map<String, Payments.PaymentGateway> gateways = Map.of(
                 "PAYFAST", new Payments.PayFastAdapter(new PayFastClient(), "merchant-key"),
                 "GLOBALPAY", new Payments.GlobalPayAdapter(new GlobalPayGateway(), "api-token")
@@ -104,31 +100,26 @@ public class Main {
                             housekeepingService.createTask(room);
                         }
                     }
-
                     @Override
                     public void onUndoCheckOut(Rooms.Room room, Bookings.Booking booking) {
                         housekeepingService.removeTask(room);
                     }
                 };
-
         BookingLifecycle.ReceptionistMenu receptionistMenu =
                 new BookingLifecycle.ReceptionistMenu(
                         bookingService, bookingRepository, roomRepository,
                         commandHistory, housekeepingPort, listeners
                 );
-
         BookingLifecycle.ExternalMenusPort externalMenus =
                 new BookingLifecycle.ExternalMenusPort() {
                     @Override
                     public void openHousekeepingMenu(Scanner input) {
                         housekeepingMenu.show();
                     }
-
                     @Override
                     public void openManagerMenu(Scanner input) {
                         managerMenu.show();
                     }
-
                     @Override
                     public void runAcceptanceScenarios() {
                         new AcceptanceScenarios().runAll();

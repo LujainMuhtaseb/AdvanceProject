@@ -1,27 +1,17 @@
 package com.hotelhub.rooms;
-
 import com.hotelhub.common.Common.BookingEventListener;
 
-/**
- * Owner: Member 1 - Housekeeping + monthly report.
- * Use with:  import com.hotelhub.rooms.Housekeeping.*;
- */
 public final class Housekeeping {
     private Housekeeping() { }
 
-    
-/** Represents one room-cleaning task. */
 public static class HousekeepingTask {
-
     private final Rooms.Room room;
     private final java.time.Instant createdAt;
     private boolean completed;
-
     public HousekeepingTask(Rooms.Room room, java.time.Instant createdAt) {
         if (room == null || createdAt == null) {
             throw new IllegalArgumentException("Room and creation time are required");
         }
-
         this.room = room;
         this.createdAt = createdAt;
         this.completed = false;
@@ -30,35 +20,25 @@ public static class HousekeepingTask {
     public Rooms.Room getRoom() {
         return room;
     }
-
     public java.time.Instant getCreatedAt() {
         return createdAt;
     }
-
     public boolean isCompleted() {
         return completed;
     }
-
     public void complete() {
         completed = true;
     }
 }
 
-/**
- * Keeps the task list.
- */
 public static class HousekeepingService {
-
     private final java.util.Map<String, HousekeepingTask> tasks =
             new java.util.LinkedHashMap<>();
-
     private final java.time.Clock clock;
-
     public HousekeepingService(java.time.Clock clock) {
         if (clock == null) {
             throw new IllegalArgumentException("Clock cannot be null");
         }
-
         this.clock = clock;
     }
 
@@ -66,19 +46,15 @@ public static class HousekeepingService {
         if (room == null) {
             throw new IllegalArgumentException("Room cannot be null");
         }
-
         if (room.getStatus() != Rooms.RoomStatus.DIRTY) {
             throw new IllegalStateException("Only dirty rooms need cleaning");
         }
-
         HousekeepingTask existing = tasks.get(room.getNumber());
         if (existing != null && !existing.isCompleted()) {
             throw new IllegalStateException("Cleaning task already exists");
         }
-
         HousekeepingTask task =
                 new HousekeepingTask(room, java.time.Instant.now(clock));
-
         tasks.put(room.getNumber(), task);
     }
 
@@ -92,7 +68,6 @@ public static class HousekeepingService {
         if (room == null) {
             throw new IllegalArgumentException("Room cannot be null");
         }
-
         tasks.remove(room.getNumber());
     }
 
@@ -106,30 +81,23 @@ public static class HousekeepingService {
         if (room == null) {
             throw new IllegalArgumentException("Room cannot be null");
         }
-
         HousekeepingTask task = tasks.get(room.getNumber());
-
         if (task == null) {
             throw new IllegalStateException("No cleaning task found for this room");
         }
-
         if (task.isCompleted()) {
             throw new IllegalStateException("Task is already completed");
         }
-
         room.clean();
         task.complete();
     }
 }
 
-    /** OBSERVER: on CHECKED_OUT -> room DIRTY + HousekeepingService.createTask. */
    public static class HousekeepingListener implements BookingEventListener {
         private final HousekeepingService housekeepingService;
-
         public HousekeepingListener(HousekeepingService housekeepingService) {
             this.housekeepingService = java.util.Objects.requireNonNull(housekeepingService);
         }
-
         @Override
         public void onEvent(
                 com.hotelhub.common.Common.BookingEventType type,
@@ -141,17 +109,14 @@ public static class HousekeepingService {
         }
     }
 
-    /** Console: list tasks and mark rooms as cleaned. */
     public static class HousekeepingMenu {
         private final HousekeepingService housekeepingService;
         private final java.util.Scanner scanner;
-
         public HousekeepingMenu(HousekeepingService housekeepingService,
                                 java.util.Scanner scanner) {
             this.housekeepingService = java.util.Objects.requireNonNull(housekeepingService);
             this.scanner = java.util.Objects.requireNonNull(scanner);
         }
-
         public void show() {
             boolean back = false;
             while (!back) {
@@ -196,10 +161,6 @@ public static class HousekeepingService {
         }
     }
 
-    /**
-     * monthlyReport(YearMonth): occupancy = booked room-nights / (rooms x days in month)
-     * + revenue (method written by Member 3). Prints to console and writes a .txt file.
-     */
     public static class ReportService {
         private final Rooms.RoomRepository roomRepository;
         private final com.hotelhub.booking.Bookings.BookingRepository bookingRepository;
@@ -218,12 +179,13 @@ public static class HousekeepingService {
             java.time.LocalDate monthStart = month.atDay(1);
             java.time.LocalDate monthEnd = month.plusMonths(1).atDay(1);
             long bookedNights = 0;
+            var countedStatuses = java.util.EnumSet.of(
+                    com.hotelhub.booking.Bookings.BookingStatus.CONFIRMED,
+                    com.hotelhub.booking.Bookings.BookingStatus.CHECKED_IN,
+                    com.hotelhub.booking.Bookings.BookingStatus.CHECKED_OUT);
 
             for (com.hotelhub.booking.Bookings.Booking booking : bookingRepository.findAll()) {
-                com.hotelhub.booking.Bookings.BookingStatus status = booking.status();
-                if (status != com.hotelhub.booking.Bookings.BookingStatus.CONFIRMED
-                        && status != com.hotelhub.booking.Bookings.BookingStatus.CHECKED_IN
-                        && status != com.hotelhub.booking.Bookings.BookingStatus.CHECKED_OUT) {
+                if (!countedStatuses.contains(booking.status())) {
                     continue;
                 }
                 java.time.LocalDate start = booking.dateRange().checkIn().isAfter(monthStart)
@@ -234,12 +196,10 @@ public static class HousekeepingService {
                     bookedNights += java.time.temporal.ChronoUnit.DAYS.between(start, end);
                 }
             }
-
             long capacity = (long) roomRepository.findAll().size() * month.lengthOfMonth();
             double occupancy = capacity == 0 ? 0.0 : (double) bookedNights / capacity * 100.0;
             com.hotelhub.pricing.Pricing.Money revenue =
                     revenueCalculator.revenueFor(month, bookingRepository.findAll());
-
             String report = String.format(
                     java.util.Locale.ROOT,
                     "Monthly report: %s%nOccupancy rate: %.2f%%%nRevenue: %s%n",

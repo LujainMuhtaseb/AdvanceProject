@@ -26,7 +26,6 @@ import java.util.concurrent.atomic.AtomicLong;
 
 public final class Payments {
     private Payments() { }
-
     public interface PaymentGateway {
         /** @return transaction id. Declined -> PaymentDeclinedException. */
         String charge(Money amount, String reference);
@@ -39,36 +38,29 @@ public final class Payments {
         private static final Map<Integer, String> ERRORS = Map.of(
                 402, "invalid amount",
                 451, "amount is above the PayFast limit (5,000.00)");
-
         private final PayFastClient client;
         private final String merchantKey;
         private final AtomicLong counter = new AtomicLong();
-
         public PayFastAdapter(PayFastClient client, String merchantKey) {
             this.client = client;
             this.merchantKey = merchantKey;
         }
-
         @Override
         public String charge(Money amount, String reference) {
             check(client.makeTxn(merchantKey, toCents(amount), CURRENCY), "Payment declined");
             return "PF-" + counter.incrementAndGet();    // PayFast gives no id, so we create one
         }
-
         @Override
         public void refund(String transactionId, Money amount) {
             check(client.reverseTxn(merchantKey, toCents(amount)), "Refund rejected");
         }
-
         @Override public String name() { return "PayFast"; }
-
         private void check(int code, String prefix) {
             if (code != 0) {
                 throw new PaymentDeclinedException(
                         prefix + " by PayFast: " + ERRORS.getOrDefault(code, "unknown error"));
             }
         }
-
         private long toCents(Money amount) {
             return amount.amount().movePointRight(2).longValueExact();
         }
@@ -82,7 +74,6 @@ public final class Payments {
             this.gateway = gateway;
             this.apiToken = apiToken;
         }
-
         @Override
         public String charge(Money amount, String reference) {
             try {
@@ -93,7 +84,6 @@ public final class Payments {
                         + " is above its limit (3,000.00) or invalid");
             }
         }
-
         @Override
         public void refund(String transactionId, Money amount) {
             try {
@@ -110,13 +100,11 @@ public final class Payments {
         private final Money amount;
         private final PaymentGateway gateway;
         private Money refunded = Money.ZERO;
-
         public Payment(String transactionId, Money amount, PaymentGateway gateway) {
             this.transactionId = transactionId;
             this.amount = amount;
             this.gateway = gateway;
         }
-
         public String transactionId() { return transactionId; }
         public Money amount() { return amount; }
         public PaymentGateway gateway() { return gateway; }
@@ -124,13 +112,11 @@ public final class Payments {
         public boolean isRefunded() { return refunded.isPositive(); }
         void markRefunded(Money value) { this.refunded = value; }
     }
-
     public static class PaymentService {
         private final Map<String, PaymentGateway> gateways;
         private final Map<MembershipLevel, RefundPolicy> refundPolicies;
         private final Clock clock;
         private PaymentGateway active;
-
         public PaymentService(Map<String, PaymentGateway> gateways, String initialProvider,
                               Map<MembershipLevel, RefundPolicy> refundPolicies, Clock clock) {
             this.gateways = Map.copyOf(gateways);
@@ -138,7 +124,6 @@ public final class Payments {
             this.clock = clock;
             switchProvider(initialProvider);
         }
-
         public void switchProvider(String key) {
             PaymentGateway gateway = gateways.get(key.toUpperCase());
             if (gateway == null) {
@@ -146,14 +131,12 @@ public final class Payments {
             }
             this.active = gateway;
         }
-
         public Set<String> providers() { return gateways.keySet(); }
         public PaymentGateway activeProvider() { return active; }
         public Payment pay(Money amount, String reference) {
             String txId = active.charge(amount, reference);
             return new Payment(txId, amount, active);
         }
-
         public Money refund(Payment payment, MembershipLevel level, LocalDate checkIn) {
             RefundPolicy policy = refundPolicies.get(level);
             Money value = policy.refundFor(payment.amount(), checkIn, LocalDate.now(clock));
@@ -205,7 +188,6 @@ public final class Payments {
         private final List<PricingPolicy> policies;
         private final PaymentService paymentService;
         private final ReportService reportService;
-
         public ManagerMenu(Scanner in, PricingService pricingService, List<PricingPolicy> policies,
                            PaymentService paymentService, ReportService reportService) {
             this.in = in;
@@ -214,7 +196,6 @@ public final class Payments {
             this.paymentService = paymentService;
             this.reportService = reportService;
         }
-
         public void show() {
             Map<String, Runnable> actions = new LinkedHashMap<>();
             actions.put("1", this::switchPolicy);
